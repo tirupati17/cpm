@@ -127,6 +127,13 @@ class ASC:
         data = json.loads(raw) if raw else {}
         if status not in ok:
             details = '; '.join(e.get('detail') or e.get('title', '') for e in data.get('errors', []))
+            # A 409 "cannot be reviewed, check associated errors" hides the real
+            # cause (a new required age rating answer, a missing screenshot) in
+            # meta.associatedErrors. Print those, or the message is a dead end.
+            for error in data.get('errors', []):
+                for resource, causes in (error.get('meta', {}).get('associatedErrors') or {}).items():
+                    for cause in causes:
+                        details += f"\n  {resource}: {cause.get('detail') or cause.get('title', '')}"
             die(f'{method} {path} -> {status}: {details or raw[:300]}')
         return data
 
