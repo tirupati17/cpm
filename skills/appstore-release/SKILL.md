@@ -234,6 +234,12 @@ gets; `--out` saves them for `cpm play prices --match`.
   and the build number onto every target at archive time. When reading the
   version, match the bundle id with its trailing `;`, or `com.x.App` also hits
   `com.x.App.Widget` and returns the stale number.
+- **Processing rejected by email, then the next run hangs.** Apple can refuse a
+  build while processing it (an "Action needed" ITMS email, e.g. ITMS-90626: an
+  App Intent description may not name a device such as "iPhone"). That build is
+  never listed by the API, so `release` waits until it times out, and the next
+  run picks the same number again. Fix the cause, then pass
+  `--build-number <rejected + 1>`.
 - **Re-run uploads the same build twice.** A build still processing is invisible
   to the builds API. Apple's "redundant binary" / "already been used" rejection
   means the first upload landed; `release` treats it as success and waits.

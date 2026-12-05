@@ -234,6 +234,9 @@ def parser():
     p.add_argument('--commit', action='store_true', help='actually build, upload and submit (default: dry run)')
     p.add_argument('--archive', help='upload this existing .xcarchive instead of archiving again')
     p.add_argument('--replace-in-review', action='store_true', help='cancel a version already in review and ship this build')
+    p.add_argument('--build-number',
+                   help='use this build number; needed after Apple rejected an upload by email, '
+                        'which App Store Connect then never lists (must be >= the next free number)')
     p.add_argument('--skip-upload', action='store_true', help='the archive was already uploaded; only wait, attach and submit')
     p.add_argument('--no-submit', action='store_true', help="stop after attaching the build and What's New")
     p.add_argument('--testflight', action='store_true',
@@ -272,6 +275,13 @@ def main(argv=None):
             die(f'{args.archive} is {archived_version}, the project says {version}')
     else:
         build = str(asc.next_build_number(app_id))
+        if args.build_number:
+            # Apple never lists a build its processing rejected (an ITMS email
+            # instead), so "highest + 1" hands out that number again; the upload
+            # is then refused as a duplicate and the wait never sees a build.
+            if int(args.build_number) < int(build):
+                die(f'--build-number {args.build_number} is below the next free number {build}')
+            build = str(int(args.build_number))
     print(f"{app_name} iOS {version} ({build})  app {app_id}  notes: {', '.join(sorted(notes))}")
     print(f'  {xcode.describe()}')
 
