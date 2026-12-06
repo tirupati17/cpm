@@ -42,6 +42,7 @@ cpm appstore experiment --spec round.json [--out result.json] [--commit] # creat
 cpm appstore product-pages --spec pages.json --out result.json [--commit] # localized campaign page drafts
 cpm appstore page-artwork --spec artwork.json --out artwork-result.json [--commit] # draft CPP header/search and inherited previews
 cpm appstore prices --spec ladder.json [--out ios.json] [--markdown table.md] [--commit]   # reprice from a spec
+cpm appstore accessibility [--spec a11y.json] [--commit [--publish]]   # Accessibility Nutrition Labels per device
 ```
 
 Discovered, overridable: `--repo` (git toplevel), `--workspace`/`--xcodeproj`
@@ -88,6 +89,18 @@ When the user has already added a version for review, `submit` verifies the
 explicit version and valid attached build, finds its ready basket, and refuses
 extra/unrelated items. Run its dry run before `--commit`, then check `status`.
 It does not create a basket, edit text, attach builds or cancel another review.
+
+## Accessibility Nutrition Labels (`accessibility`)
+
+Per device family, the features people can use for every common task:
+voiceover, voice_control, larger_text, dark_interface,
+differentiate_without_color, sufficient_contrast, reduced_motion, captions,
+audio_descriptions. The spec lists only what is supported; the rest is declared
+unsupported, and device families not in the spec are left alone. `--commit`
+writes DRAFT declarations and reads them back; `--publish` publishes each one,
+which replaces the published declaration (it becomes REPLACED). No review.
+Claim nothing you have not walked with that feature on; a wrong claim is worse
+than none, and accessibility is one of Apple's featuring factors.
 
 ## Screenshot theme tests (`experiment`)
 
