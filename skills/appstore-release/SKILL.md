@@ -33,6 +33,7 @@ cpm appstore release --commit --archive <path>.xcarchive   # reuse an archive (a
 cpm appstore release --commit --skip-upload   # already uploaded: wait, attach, submit
 cpm appstore release --commit --no-submit     # stop after attaching; submit by hand
 cpm appstore release --commit --testflight    # archive + upload only: a TestFlight build, even while a version is in review
+cpm appstore release --platform mac --commit  # Mac Catalyst build + macOS store version (run after iOS)
 cpm appstore metadata --spec listing.json    # preview localized description, keywords and promotional text
 cpm appstore metadata --spec listing.json --backup before.json --commit
 cpm appstore submit --version 1.2.3 --build 42          # inspect an existing ready review basket
@@ -262,6 +263,11 @@ gets; `--out` saves them for `cpm play prices --match`.
   key id, lifetime at most 20 minutes, clock in sync.
 - **CI cannot `pip install`** on macOS runners (PEP 668, Homebrew Python). Use a
   venv, not `--break-system-packages`.
+- **The Mac stops shipping and nobody notices.** A Catalyst app has a separate
+  macOS store version, builds and review submission; an iOS-only release never
+  touches them, and the Mac page quietly ages (one app ran 2.5 months behind).
+  After each iOS release run `release --platform mac` and check `status --platform MAC_OS`.
+  The Mac build may repeat the iOS number (`--build-number`), checked against Mac builds only.
 - **Upload log warns about missing dSYMs** for a prebuilt binary framework. Often
   harmless and not fixable on your side; the build still processes.
 

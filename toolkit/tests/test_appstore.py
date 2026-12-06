@@ -46,6 +46,7 @@ class FakeASC:
         self.versions, self.states, self.writes = versions, list(states), []
 
     def store_versions(self, app_id, platform='IOS', limit=10):
+        self.platform = platform
         return self.versions
 
     def get(self, path):
@@ -192,6 +193,31 @@ class VersionToShipTest(unittest.TestCase):
         shipped = quiet(release.version_to_ship, fake, 'app', '1.1', True, True, settle_wait=0)
         self.assertEqual(shipped['id'], 'v2')
         self.assertEqual(fake.writes, [('PATCH', '/v1/reviewSubmissions/s1')])
+
+
+class MacPlatformTest(unittest.TestCase):
+    def test_mac_version_is_created_as_macos(self):
+        fake = FakeASC([version('READY_FOR_SALE')])
+        created = []
+        call = fake.call
+        fake.call = lambda m, p, b=None: created.append(b) or call(m, p, b)
+        quiet(release.version_to_ship, fake, 'app', '1.1', False, True, platform='MAC_OS')
+        self.assertEqual(fake.platform, 'MAC_OS')
+        self.assertEqual(created[0]['data']['attributes']['platform'], 'MAC_OS')
+
+    def test_platform_flag(self):
+        self.assertEqual(release.parser().parse_args([]).platform, 'ios')
+        self.assertEqual(release.parser().parse_args(['--platform', 'mac']).platform, 'mac')
+        self.assertIn('Mac Catalyst', release.PLATFORMS['mac'][1])
+
+    def test_find_build_names_the_platform(self):
+        asc = _asc.ASC.__new__(_asc.ASC)
+        seen = []
+        asc.get = lambda path: seen.append(path) or {'data': []}
+        asc.find_build('app', '1.2', '40', platform='MAC_OS')
+        asc.find_build('app', '1.2', '40')
+        self.assertIn('filter[preReleaseVersion.platform]=MAC_OS', seen[0])
+        self.assertNotIn('platform', seen[1])
 
 
 class ExportOptionsTest(unittest.TestCase):

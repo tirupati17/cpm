@@ -191,18 +191,23 @@ class ASC:
             die(f'no app with bundle id {bundle_id} visible to key {self.key_id}')
         return apps[0]['id'], apps[0]['attributes'].get('name', bundle_id)
 
-    def build_versions(self, app_id, limit=200):
+    def build_versions(self, app_id, limit=200, platform=None):
         # Sorted by upload date, not by version (see next_build_from_versions).
-        builds = self.get(f'/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit={limit}'
+        only = f'&filter[preReleaseVersion.platform]={platform}' if platform else ''
+        builds = self.get(f'/v1/builds?filter[app]={app_id}{only}&sort=-uploadedDate&limit={limit}'
                           '&fields[builds]=version')['data']
         return [(b.get('attributes') or {}).get('version') for b in builds]
 
-    def next_build_number(self, app_id):
-        return next_build_from_versions(self.build_versions(app_id))
+    def next_build_number(self, app_id, platform=None):
+        return next_build_from_versions(self.build_versions(app_id, platform=platform))
 
-    def find_build(self, app_id, version, build, fields='processingState'):
+    def find_build(self, app_id, version, build, fields='processingState', platform=None):
+        # An iOS app and its Mac Catalyst build share a record and may share a
+        # build number (iOS 1.2 (40) and macOS 1.2 (40)), so name the platform
+        # or the lookup can answer with the other one's build.
+        only = f'&filter[preReleaseVersion.platform]={platform}' if platform else ''
         return self.get(f'/v1/builds?filter[app]={app_id}&filter[version]={build}'
-                        f'&filter[preReleaseVersion.version]={version}&fields[builds]={fields}')['data']
+                        f'&filter[preReleaseVersion.version]={version}{only}&fields[builds]={fields}')['data']
 
     def store_versions(self, app_id, platform='IOS', limit=10):
         return self.get(f'/v1/apps/{app_id}/appStoreVersions?filter[platform]={platform}&limit={limit}'
