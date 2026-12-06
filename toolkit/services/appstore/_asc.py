@@ -9,6 +9,7 @@ or a request is actually needed, so `--help` and dry parsing work without them.
 """
 import json
 import os
+import socket
 import sys
 import time
 import urllib.error
@@ -117,13 +118,27 @@ class ASC:
                                          data=json.dumps(body).encode() if body is not None else None,
                                          headers={'Authorization': 'Bearer ' + self.token(),
                                                   'Content-Type': 'application/json'})
-        try:
-            with urllib.request.urlopen(request, context=self._context, timeout=60) as response:
-                raw, status = response.read(), response.status
-        except urllib.error.HTTPError as error:
-            raw, status = error.read(), error.code
-        except urllib.error.URLError as error:
-            die(f'{method} {path} unreachable: {error.reason}')
+        # Price-point pages can take over a minute to stream. A read is safe to
+        # repeat, so a GET that times out is retried with a longer timeout; a
+        # write never is, since it may have landed.
+        attempts = 3 if method == 'GET' else 1
+        for attempt in range(attempts):
+            try:
+                with urllib.request.urlopen(request, context=self._context,
+                                            timeout=60 * (attempt + 1)) as response:
+                    raw, status = response.read(), response.status
+                break
+            except urllib.error.HTTPError as error:
+                raw, status = error.read(), error.code
+                break
+            except urllib.error.URLError as error:
+                if attempt + 1 < attempts and isinstance(error.reason, (TimeoutError, socket.timeout)):
+                    continue
+                die(f'{method} {path} unreachable: {error.reason}')
+            except (TimeoutError, socket.timeout):
+                if attempt + 1 < attempts:
+                    continue
+                die(f'{method} {path} timed out {attempts} times')
         data = json.loads(raw) if raw else {}
         if status not in ok:
             details = '; '.join(e.get('detail') or e.get('title', '') for e in data.get('errors', []))
