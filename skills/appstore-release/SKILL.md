@@ -42,6 +42,7 @@ cpm appstore experiment --spec round.json [--out result.json] [--commit] # creat
 cpm appstore product-pages --spec pages.json --out result.json [--commit] # localized campaign page drafts
 cpm appstore page-artwork --spec artwork.json --out artwork-result.json [--commit] # draft CPP header/search and inherited previews
 cpm appstore prices --spec ladder.json [--out ios.json] [--markdown table.md] [--commit]   # reprice from a spec
+cpm appstore nominate [--spec nomination.json [--commit [--submit]]]   # featuring nomination: list, draft, submit
 cpm appstore accessibility [--spec a11y.json] [--commit [--publish]]   # Accessibility Nutrition Labels per device
 ```
 
@@ -205,6 +206,19 @@ page does not configure an ad network; verify the destination support for the
 specific campaign type before using the generated URL. Apple's
 [custom page guidance](https://developer.apple.com/help/app-store-connect/create-custom-product-pages/configure-multiple-product-page-versions/)
 describes localization, URLs and review.
+
+## Featuring nominations (`nominate`)
+
+Tell Apple's editors about a launch or a big update. The spec (format in
+`toolkit/services/appstore/nominate.py`) names the type (`APP_ENHANCEMENTS`,
+`APP_LAUNCH`, `NEW_CONTENT`), the date it goes live, a description, notes,
+device families, locales (upper case: `EN-US`, `ZH-HANS`, `AR-SA`, `HI`) and
+supplemental links. `--commit` saves a DRAFT and reads it back; only `--submit`
+sends it to Apple. A submitted nomination is never changed. Drafts are matched
+by `name`, so a rerun updates the same draft. One developer account can hold
+several apps' nominations: the command reads only those whose `relatedApps`
+is this app. Apple asks for two weeks' notice for an update and three months
+for a launch; the dry run warns when the date is closer.
 
 ## Repricing (`prices`)
 
