@@ -17,7 +17,8 @@ captures; APP_IPHONE_65 the 6.5" 1242x2688; APP_IPHONE_DUO 1398x2034 or
 Up to 10 per set.
 
 --previews uploads app preview videos (.mp4/.mov/.m4v, 15-30 s) instead, to the
-preview set of --display (IPHONE_67, IPHONE_65; both take 886x1920). Up to 3.
+preview set of --display (APP_ prefix dropped: IPHONE_67/65 take 886x1920, IPHONE_DUO
+2034x1398 landscape). Up to 3.
 
 Credentials: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH, ASC_BUNDLE_ID.
 """
@@ -134,8 +135,9 @@ def main(argv=None):
 
     import _asc
     kind = KINDS['previews' if args.previews else 'screenshots']
-    if args.previews and args.display == 'APP_IPHONE_67':
-        args.display = 'IPHONE_67'
+    # Preview sets name the same device without the APP_ prefix (IPHONE_DUO, IPHONE_67).
+    if args.previews and args.display.startswith('APP_'):
+        args.display = args.display[len('APP_'):]
     files = pick_files(args.folder, kind['exts'])
     if not files:
         _asc.die(f"no {'/'.join(kind['exts'])} in {args.folder}")
