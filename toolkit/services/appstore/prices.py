@@ -232,14 +232,19 @@ for kind, spec, product_id, rows, extra in work:
     print(f'\n{pid}:')
     if kind == 'subscription':
         changed = [r for r in rows if r.get('change')]
-        for r in changed:
-            post_price(product_id, r['territory'], r['listId'], spec['preserveCurrentPrice'], P.UPFRONT)
-        print(f'  prices: {len(changed)} territories')
         plan = spec.get('instalmentPlan')
-        if plan:
-            moved = [r for r in rows if r.get('instalmentChange')]
-            for r in moved:
+        # Apple checks an up-front price against the instalment plan's CURRENT
+        # price ("lower than the required minimum for subscriptions with monthly
+        # plan"), so a raise must move the instalment plan first. Per territory,
+        # instalment then up-front keeps each pair consistent at every step.
+        moved = {r['territory'] for r in rows if plan and r.get('instalmentChange')}
+        for r in rows:
+            if r['territory'] in moved:
                 post_price(product_id, r['territory'], r['instalmentId'], spec['preserveCurrentPrice'], plan['planType'])
+            if r.get('change'):
+                post_price(product_id, r['territory'], r['listId'], spec['preserveCurrentPrice'], P.UPFRONT)
+        print(f'  prices: {len(changed)} territories')
+        if plan:
             print(f'  {plan["planType"]} plan prices: {len(moved)} territories')
         if spec.get('introOffer'):
             apply_intro(product_id, spec, rows, extra)
