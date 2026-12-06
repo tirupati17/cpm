@@ -11,7 +11,8 @@ an editable version, so a placeholder is safe). The folder's .png/.jpg files go
 up in name order and replace whatever that display type held in that locale;
 other locales and display types are untouched.
 
-Display types: APP_IPHONE_67 takes the 6.9" 1320x2868 and 6.7" 1290x2796
+Display types (--platform MAC_OS takes APP_DESKTOP, 16:10 up to 2880x1800):
+APP_IPHONE_67 takes the 6.9" 1320x2868 and 6.7" 1290x2796
 captures; APP_IPHONE_65 the 6.5" 1242x2688; APP_IPHONE_DUO 1398x2034 or
 2007x2853; APP_IPAD_PRO_3GEN_129 the 13" 2064x2752; APP_WATCH_ULTRA 422x514.
 Up to 10 per set.
@@ -38,6 +39,8 @@ SIZES = {
     'APP_IPHONE_DUO': {(1398, 2034), (2034, 1398), (2007, 2853), (2853, 2007)},
     'APP_IPAD_PRO_3GEN_129': {(2064, 2752), (2752, 2064), (2048, 2732), (2732, 2048)},
     'APP_WATCH_ULTRA': {(410, 502), (422, 514)},
+    # Mac App Store: 16:10 at any of Apple's four sizes.
+    'APP_DESKTOP': {(1280, 800), (1440, 900), (2560, 1600), (2880, 1800)},
 }
 
 
@@ -127,6 +130,8 @@ def main(argv=None):
     parser.add_argument('folder', help='folder of screenshots, uploaded in name order')
     parser.add_argument('--locale', default='en-US')
     parser.add_argument('--display', default='APP_IPHONE_67', help='screenshotDisplayType (default APP_IPHONE_67)')
+    parser.add_argument('--platform', default='IOS', choices=['IOS', 'MAC_OS'],
+                        help='store version to upload to (MAC_OS with --display APP_DESKTOP)')
     parser.add_argument('--version', help='versionString for a new editable version if none exists')
     parser.add_argument('--bundle-id', help='app bundle id (default: ASC_BUNDLE_ID credential)')
     parser.add_argument('--previews', action='store_true', help='upload app preview videos instead of screenshots')
@@ -151,7 +156,7 @@ def main(argv=None):
 
     asc = _asc.ASC()
     app_id, name = asc.app(_asc.resolve_bundle_id(args.bundle_id))
-    versions = asc.store_versions(app_id)
+    versions = asc.store_versions(app_id, platform=args.platform)
     editable, _ = _asc.split_versions(versions)
     # Added to a review submission but not yet submitted: still editable.
     editable = editable or next((v for v in versions if v['attributes']['appStoreState'] == 'READY_FOR_REVIEW'), None)
@@ -160,13 +165,13 @@ def main(argv=None):
         if not args.version:
             _asc.die('no editable version; pass --version to create one')
         if not args.commit:
-            print(f'  would create iOS version {args.version}, then replace the set')
+            print(f'  would create {args.platform} version {args.version}, then replace the set')
             for f in files:
                 print(f'  would upload {os.path.basename(f)}')
             return 0
-        print(f'creating iOS version {args.version}')
+        print(f'creating {args.platform} version {args.version}')
         editable = asc.call('POST', '/v1/appStoreVersions', {'data': {
-            'type': 'appStoreVersions', 'attributes': {'platform': 'IOS', 'versionString': args.version},
+            'type': 'appStoreVersions', 'attributes': {'platform': args.platform, 'versionString': args.version},
             'relationships': {'app': {'data': {'type': 'apps', 'id': app_id}}}}})['data']
         time.sleep(5)  # the copied localizations appear a moment after the version
     print(f"  version {editable['attributes']['versionString']} ({editable['attributes']['appStoreState']})")
