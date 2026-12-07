@@ -8,6 +8,9 @@ GOOGLE_ADS_REFRESH_TOKEN. Nothing secret is printed.
 Needs GOOGLE_ADS_CLIENT_ID and GOOGLE_ADS_CLIENT_SECRET from a *Desktop app*
 OAuth client. Sign in as a Google user with access to the Ads account.
 If the OAuth consent screen is still in Testing, the token dies after 7 days.
+
+--youtube signs in for YouTube uploads instead (YT_CLIENT_ID / YT_CLIENT_SECRET,
+saves YT_REFRESH_TOKEN, scope youtube.upload).
 """
 import base64
 import hashlib
@@ -24,10 +27,13 @@ from cpmkit import creds, google
 AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 
 
-def authorize_url(client_id, redirect_uri, state, challenge):
+YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
+
+
+def authorize_url(client_id, redirect_uri, state, challenge, scope=None):
     return AUTH_URL + '?' + urllib.parse.urlencode({
         'client_id': client_id, 'redirect_uri': redirect_uri, 'response_type': 'code',
-        'scope': _ads.SCOPE, 'access_type': 'offline',
+        'scope': scope or _ads.SCOPE, 'access_type': 'offline',
         # prompt=consent forces Google to return a refresh token even if this user
         # already granted the app once; without it the second run gets none.
         'prompt': 'consent', 'state': state,
@@ -82,15 +88,19 @@ def run(argv):
     p.add_argument('--no-browser', action='store_true', help='print the sign-in URL instead of opening it')
     p.add_argument('--port', type=int, default=0, help='loopback port (default: any free port)')
     p.add_argument('--timeout', type=int, default=300, help='seconds to wait for the browser (default 300)')
+    p.add_argument('--youtube', action='store_true',
+                   help='sign in for YouTube uploads instead (YT_CLIENT_ID/SECRET, saves YT_REFRESH_TOKEN), '
+                        'for the video ids App campaigns need')
     args = p.parse_args(argv)
 
-    client_id = creds.get('GOOGLE_ADS_CLIENT_ID')
-    client_secret = creds.get('GOOGLE_ADS_CLIENT_SECRET')
+    prefix, scope = ('YT', YOUTUBE_SCOPE) if args.youtube else ('GOOGLE_ADS', _ads.SCOPE)
+    client_id = creds.get(f'{prefix}_CLIENT_ID')
+    client_secret = creds.get(f'{prefix}_CLIENT_SECRET')
     server = http.server.HTTPServer(('127.0.0.1', args.port), http.server.BaseHTTPRequestHandler)
     redirect_uri = f'http://127.0.0.1:{server.server_port}'
     state = secrets.token_urlsafe(24)
     verifier, challenge = pkce()
-    url = authorize_url(client_id, redirect_uri, state, challenge)
+    url = authorize_url(client_id, redirect_uri, state, challenge, scope)
 
     print('Open this URL, sign in as a user with access to the Ads account, and allow access:\n', file=sys.stderr)
     print(url + '\n', file=sys.stderr)
@@ -117,9 +127,9 @@ def run(argv):
     if not refresh:
         raise SystemExit('Google returned no refresh token. Revoke the app at '
                          'myaccount.google.com/permissions and run this again.')
-    creds.save('GOOGLE_ADS_REFRESH_TOKEN', refresh)
-    print(f'Saved GOOGLE_ADS_REFRESH_TOKEN for project {creds.project_name()} ({len(refresh)} chars).')
-    print('Check it with: cpm googleads accounts')
+    creds.save(f'{prefix}_REFRESH_TOKEN', refresh)
+    print(f'Saved {prefix}_REFRESH_TOKEN for project {creds.project_name()} ({len(refresh)} chars).')
+    print('Check it with: ' + ('an upload' if args.youtube else 'cpm googleads accounts'))
     return 0
 
 
