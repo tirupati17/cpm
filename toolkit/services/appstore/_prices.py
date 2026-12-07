@@ -21,13 +21,16 @@ strings in the territory's own currency.
       }],                                                         # of a yearly, at the point >= list / months
       "inAppPurchases": [{
         "productId": "lifetime", "baseTerritory": "USA",
-        "prices": {"USA": "79.99", "IND": "3999"}             # manual prices; every other territory automatic
+        "prices": {"USA": "79.99", "IND": "3999"},            # manual prices; every other territory automatic
+        "sales": [{"from": "2026-12-26", "until": "2027-01-10",  # optional: dated prices, both days included;
+                   "prices": {"USA": "39.99", "IND": "1999"}}]   # the list price comes back the day after
       }]
     }}
 
 Only territories where the product already has a price are planned: this
 command reprices, it does not change availability.
 """
+import datetime
 import json
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
@@ -115,7 +118,62 @@ def load_spec(path):
         iap['prices'] = _prices(iap.get('prices'), pid)
         if iap.get('baseTerritory') not in iap['prices']:
             raise SystemExit(f'{pid}: baseTerritory must have a price in "prices".')
+        iap['sales'] = [_sale(sale, iap, pid) for sale in iap.get('sales') or []]
+        ends = sorted((s['from'], s['until']) for s in iap['sales'])
+        for (_, until), (start, _) in zip(ends, ends[1:]):
+            if start <= until:
+                raise SystemExit(f'{pid}: sales overlap ({start} starts before {until} ends).')
     return subs, iaps
+
+
+def _sale(sale, iap, pid):
+    """A dated price for an IAP: from and until are both sale days (YYYY-MM-DD)."""
+    try:
+        start = datetime.date.fromisoformat(sale['from'])
+        until = datetime.date.fromisoformat(sale['until'])
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit(f'{pid}: a sale needs "from" and "until" as YYYY-MM-DD.')
+    if until < start:
+        raise SystemExit(f'{pid}: sale until {until} is before its from {start}.')
+    prices = _prices(sale.get('prices'), f'{pid} sale')
+    if iap['baseTerritory'] not in prices:
+        raise SystemExit(f'{pid}: a sale must price the base territory {iap["baseTerritory"]}, '
+                         'or the automatic territories would not follow it.')
+    for territory, price in prices.items():
+        if territory not in iap['prices']:
+            raise SystemExit(f'{pid}: sale prices {territory}, which has no list price in "prices".')
+        if price >= iap['prices'][territory]:
+            raise SystemExit(f'{pid}: sale price {price} in {territory} is not below the list price.')
+    return {'from': start.isoformat(), 'until': until.isoformat(),
+            'resume': (until + datetime.timedelta(days=1)).isoformat(), 'prices': prices}
+
+
+def iap_schedule(iap, manual_ids, sale_ids):
+    """Every manual price of the schedule as (territory, startDate, endDate, point id), sorted.
+    sale_ids: [{territory: point id}] in the order of iap['sales']. Apple refuses open
+    intervals that meet, so each price ends on the day the next one starts."""
+    starts = {t: [(None, point)] for t, point in manual_ids.items()}
+    for sale, ids in zip(iap['sales'], sale_ids):
+        for territory, point in ids.items():
+            starts[territory] += [(sale['from'], point), (sale['resume'], manual_ids[territory])]
+    entries = []
+    for territory, rows in starts.items():
+        rows.sort(key=lambda r: r[0] or '')
+        for (start, point), following in zip(rows, rows[1:] + [(None, None)]):
+            entries.append((territory, start, following[0], point))
+    return sorted(entries, key=lambda e: (e[0], e[1] or ''))
+
+
+def schedule_entries(records):
+    """manualPrices records -> the same (territory, startDate, endDate, point id) shape."""
+    out = []
+    for record in records:
+        relations = record['relationships']
+        point_key = next(k for k in relations if k.endswith('PricePoint'))
+        attributes = record.get('attributes') or {}
+        out.append((territory_of(record), attributes.get('startDate'), attributes.get('endDate'),
+                    relations[point_key]['data']['id']))
+    return sorted(out, key=lambda e: (e[0], e[1] or ''))
 
 
 # -- reading API pages -----------------------------------------------------------------
@@ -293,14 +351,19 @@ def intro_body(subscription_id, territory, offer, point_id, plan_type=UPFRONT):
                      'relationships': relationships}}
 
 
-def schedule_body(iap_id, base_territory, manual_ids):
-    """inAppPurchasePriceSchedules create: the manual prices, inline; the rest automatic."""
-    refs = [{'type': 'inAppPurchasePrices', 'id': f'${{price-{t}}}'} for t in sorted(manual_ids)]
-    included = [{'type': 'inAppPurchasePrices', 'id': f'${{price-{t}}}', 'attributes': {'startDate': None},
+def schedule_body(iap_id, base_territory, entries):
+    """inAppPurchasePriceSchedules create: the manual prices, inline; the rest automatic.
+    entries: (territory, startDate, endDate, point id), as iap_schedule returns; None
+    is open. A dated entry takes over on its startDate."""
+    if isinstance(entries, dict):
+        entries = [(t, None, None, pid) for t, pid in sorted(entries.items())]
+    ref = lambda t, start: f'${{price-{t}-{start or "now"}}}'
+    refs = [{'type': 'inAppPurchasePrices', 'id': ref(t, start)} for t, start, _, _ in entries]
+    included = [{'type': 'inAppPurchasePrices', 'id': ref(t, start), 'attributes': {'startDate': start, 'endDate': end},
                  'relationships': {
                      'inAppPurchaseV2': {'data': {'type': 'inAppPurchases', 'id': iap_id}},
                      'inAppPurchasePricePoint': {'data': {'type': 'inAppPurchasePricePoints', 'id': pid}}}}
-                for t, pid in sorted(manual_ids.items())]
+                for t, start, end, pid in entries]
     return {'data': {'type': 'inAppPurchasePriceSchedules', 'relationships': {
         'inAppPurchase': {'data': {'type': 'inAppPurchases', 'id': iap_id}},
         'baseTerritory': {'data': {'type': 'territories', 'id': base_territory}},

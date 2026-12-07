@@ -129,6 +129,46 @@ class AppStorePriceTests(unittest.TestCase):
         self.assertEqual(refs, [i['id'] for i in schedule['included']])
         self.assertEqual(schedule['data']['relationships']['baseTerritory']['data']['id'], 'USA')
 
+    def test_iap_sale_schedule(self):
+        spec = {'appstore': {'inAppPurchases': [{
+            'productId': 'lifetime', 'baseTerritory': 'USA', 'prices': {'USA': '79.99', 'IND': '3999'},
+            'sales': [{'from': '2026-12-26', 'until': '2027-01-10', 'prices': {'USA': '39.99', 'IND': '1999'}}]}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.json'
+            path.write_text(json.dumps(spec))
+            _, iaps = A.load_spec(path)
+            sale = iaps[0]['sales'][0]
+            self.assertEqual(sale['resume'], '2027-01-11')
+            entries = A.iap_schedule(iaps[0], {'USA': 'list-us', 'IND': 'list-in'}, [{'USA': 'sale-us', 'IND': 'sale-in'}])
+            self.assertEqual(entries, [
+                ('IND', None, '2026-12-26', 'list-in'), ('IND', '2026-12-26', '2027-01-11', 'sale-in'),
+                ('IND', '2027-01-11', None, 'list-in'), ('USA', None, '2026-12-26', 'list-us'),
+                ('USA', '2026-12-26', '2027-01-11', 'sale-us'), ('USA', '2027-01-11', None, 'list-us')])
+            body = A.schedule_body('i1', 'USA', entries)
+            refs = [r['id'] for r in body['data']['relationships']['manualPrices']['data']]
+            self.assertEqual(len(set(refs)), 6)
+            self.assertEqual(refs, [i['id'] for i in body['included']])
+            self.assertEqual([(i['attributes']['startDate'], i['attributes']['endDate']) for i in body['included']][:3],
+                             [(None, '2026-12-26'), ('2026-12-26', '2027-01-11'), ('2027-01-11', None)])
+            records = [{'attributes': {'startDate': start, 'endDate': end}, 'relationships': {
+                'territory': {'data': {'id': t}}, 'inAppPurchasePricePoint': {'data': {'id': pid}}}}
+                for t, start, end, pid in reversed(entries)]
+            self.assertEqual(A.schedule_entries(records), entries)
+            for bad in ({'from': '2027-01-10', 'until': '2026-12-26', 'prices': {'USA': '39.99'}},
+                        {'from': '2026-12-26', 'until': '2027-01-10', 'prices': {'IND': '1999'}},
+                        {'from': '2026-12-26', 'until': '2027-01-10', 'prices': {'USA': '89.99'}},
+                        {'from': '2026-12-26', 'until': '2027-01-10', 'prices': {'USA': '39.99', 'GBR': '30'}}):
+                spec['appstore']['inAppPurchases'][0]['sales'] = [bad]
+                path.write_text(json.dumps(spec))
+                with self.assertRaises(SystemExit):
+                    A.load_spec(path)
+            spec['appstore']['inAppPurchases'][0]['sales'] = [
+                {'from': '2026-12-26', 'until': '2027-01-10', 'prices': {'USA': '39.99'}},
+                {'from': '2027-01-05', 'until': '2027-01-20', 'prices': {'USA': '49.99'}}]
+            path.write_text(json.dumps(spec))
+            with self.assertRaises(SystemExit):
+                A.load_spec(path)
+
     def test_iap_plan_and_export(self):
         iap = {'productId': 'lifetime', 'baseTerritory': 'USA', 'prices': {'USA': D('79.99'), 'IND': D('3999')}}
         rows = A.plan_iap(iap, {'USA': (D('14.99'), 'a'), 'DEU': (D('17.99'), 'b')},

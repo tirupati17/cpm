@@ -130,7 +130,30 @@ for spec in iaps_spec:
     equalized = equalizations('inAppPurchasePricePoints', manual_ids[spec['baseTerritory']])
     rows = P.plan_iap(spec, current, equalized, manual_ids, currencies)
     products[pid], kinds[pid] = rows, 'iap'
-    work.append(('iap', spec, iid, rows, manual_ids))
+    sale_ids = []
+    for sale in spec['sales']:
+        if sale['from'] <= today:
+            sys.exit(f'{PROG}: {pid} sale from {sale["from"]} is not in the future; Apple only schedules ahead.')
+        ids = {t: P.exact(points, t, p, f'{pid} sale') for t, p in sale['prices'].items()}
+        sale_ids.append(ids)
+        sale_eq = equalizations('inAppPurchasePricePoints', ids[spec['baseTerritory']])
+        print(f'\n{pid} sale {sale["from"]} to {sale["until"]} (list price again from {sale["resume"]}):')
+        for r in rows:
+            t = r['territory']
+            if t not in show or not r.get('list'):
+                continue
+            price = sale['prices'].get(t)
+            price = price if price is not None else sale_eq.get(t, (None,))[0]
+            off = P.discount(price, r['list']) if price else None
+            print(f'  {t} {r["currency"]:<4} {P.fmt(r["list"]):>9} -> {P.fmt(price):>9}'
+                  f' [{"manual" if t in sale["prices"] else "automatic"}]' + (f' ({off}% off)' if off is not None else ''))
+    entries = P.iap_schedule(spec, manual_ids, sale_ids)
+    if spec['sales']:
+        records, _ = asc.get_all_with_included(
+            f'/v1/inAppPurchasePriceSchedules/{iid}/manualPrices?include=inAppPurchasePricePoint,territory&limit=200')
+        if P.schedule_entries(records) == entries:
+            print(f'  {pid}: the live schedule already holds exactly these {len(entries)} prices')
+    work.append(('iap', spec, iid, rows, entries))
 
 # -- report ----------------------------------------------------------------------------
 flagged = []
@@ -255,11 +278,13 @@ for kind, spec, product_id, rows, extra in work:
     else:
         result = asc.call('POST', '/v1/inAppPurchasePriceSchedules',
                           P.schedule_body(product_id, spec['baseTerritory'], extra))
-        print(f'  price schedule saved ({len(extra)} manual, the rest automatic)')
-        records, included = asc.get_all_with_included(
+        print(f'  price schedule saved ({len(extra)} manual prices, the rest automatic)')
+        records, _ = asc.get_all_with_included(
             f'/v1/inAppPurchasePriceSchedules/{product_id}/manualPrices?include=inAppPurchasePricePoint,territory&limit=200')
-        live = P.current_prices(records, included, None, '9999-12-31')
-        off = [t for t, point in extra.items() if live.get(t, (0, None))[1] != point]
+        live = P.schedule_entries(records)
+        off = [f'{t} {start or "now"}' for t, start, _, _ in sorted(set(live) ^ set(extra), key=lambda e: (e[0], e[1] or ''))]
+        for t, start, end, point in live:
+            print(f'    {t} {start or "now"} to {end or "open"}: point {point}')
     if off:
         failed.append(f'{pid}: read back differs in {", ".join(off[:20])}{" ..." if len(off) > 20 else ""}')
     else:
