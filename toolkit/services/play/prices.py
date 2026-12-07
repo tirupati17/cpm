@@ -73,8 +73,16 @@ def other(usd):
     return convert(usd).get('convertedOtherRegionsPrice')
 
 
+def changed(row):
+    """Play omits nanos when they are zero, so compare amounts and currency, not dicts."""
+    new, now = row['new'], row['current']
+    if not new or not now:
+        return new != now
+    return new.get('currencyCode') != now.get('currencyCode') or P.amount(new) != P.amount(now)
+
+
 def summary(title, rows):
-    print(f'\n{title}: {len(rows)} regions, {sum(1 for r in rows if r["new"] != r["current"])} price changes')
+    print(f'\n{title}: {len(rows)} regions, {sum(1 for r in rows if changed(r))} price changes')
     for r in rows:
         if r['region'] in show_regions:
             extra = f'  offer {show(r["offer"])} ({r["discount"]}% off) [{r["offerSource"]}]' if 'offer' in r else ''
