@@ -10,7 +10,7 @@ OAuth client. Sign in as a Google user with access to the Ads account.
 If the OAuth consent screen is still in Testing, the token dies after 7 days.
 
 --youtube signs in for YouTube uploads instead (YT_CLIENT_ID / YT_CLIENT_SECRET,
-saves YT_REFRESH_TOKEN, scope youtube.upload).
+saves YT_REFRESH_TOKEN, scope youtube: upload, list, delete).
 """
 import base64
 import hashlib
@@ -27,7 +27,7 @@ from cpmkit import creds, google
 AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 
 
-YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
+YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube'   # upload, list and delete
 
 
 def authorize_url(client_id, redirect_uri, state, challenge, scope=None):
