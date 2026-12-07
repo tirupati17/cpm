@@ -11,7 +11,7 @@ description: Use when checking or changing Google Ads from the terminal (campaig
 
 | Name | Where to get it |
 |---|---|
-| `GOOGLE_ADS_DEVELOPER_TOKEN` | Only a **manager (MCC) account** has one: Tools > API Center. Create a free manager account and link your ad account under it if you have none. A new token is at **Test** access and only works on test accounts; apply for **Basic** (enough for your own accounts) from the same page. Google has added further tiers over time: whatever the page shows, anything short of Basic/Standard fails on a real account with `DEVELOPER_TOKEN_NOT_APPROVED`. |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` | **Retired by Google on 9 Sep 2026; leave empty.** API access now follows the **Google Cloud project that owns the OAuth client**: enabling the Google Ads API gives Test access, and a real account needs Explorer or Basic access for that project (apply in the Google Ads API Center). Short of that, calls fail with `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`. The toolkit still sends a token if one is set. |
 | `GOOGLE_ADS_CUSTOMER_ID` | The 10-digit id top right in the Ads UI of the account to act on. Dashes optional. `cpm googleads accounts` lists what you can reach. |
 | `GOOGLE_ADS_LOGIN_CUSTOMER_ID` | Optional. The manager's id, **only** when your Google user reaches the account through that manager. Wrong or missing here gives `USER_PERMISSION_DENIED`. |
 | `GOOGLE_ADS_CLIENT_ID` / `_SECRET` | GCP console, any project you own: enable **Google Ads API**, configure the **OAuth consent screen** (External; add yourself under Test users), then Credentials > Create OAuth client ID > **Desktop app**. Not "Web application": the loopback redirect needs Desktop. |
@@ -28,6 +28,12 @@ cpm googleads query "SELECT campaign.name, metrics.clicks FROM campaign WHERE se
 cpm googleads budget "<campaign name or id>" 25     # dry run; Google validates it (validateOnly)
 cpm googleads pause  "<campaign>" --commit
 cpm googleads enable "<campaign>" --commit
+
+# App campaign creative
+cpm googleads assets kit/*.png --youtube <id> --prefix "kit "          # checks ratio, size, 5 MB; validateOnly
+cpm googleads assets kit/*.png --youtube <id> --commit --out a.json    # uploads, writes resource names
+cpm googleads app-ad show "<campaign>"                                 # headlines, descriptions, images, videos
+cpm googleads app-ad set "<campaign>" --assets a.json --add            # dry run; --commit replaces in place
 ```
 
 Every write is a dry run until `--commit`, and the dry run already asks Google to
@@ -36,7 +42,18 @@ account currency; the API speaks micros (1,000,000 per unit). `--customer` acts 
 another account. The API version is one constant in `toolkit/services/googleads/_ads.py`;
 if every call returns 404, it has been sunset: set `GOOGLE_ADS_API_VERSION=vNN`.
 
+## Google's MCP server (read, report, standalone assets)
+
+`googleads/google-ads-mcp` (pipx, `google-ads-mcp==0.0.6`, Python 3.10+) authenticates with ADC:
+`gcloud auth application-default login --scopes=https://www.googleapis.com/auth/adwords,https://www.googleapis.com/auth/cloud-platform --client-id-file=<client_secret.json>`,
+then `GOOGLE_CLOUD_PROJECT` (and `GOOGLE_ADS_LOGIN_CUSTOMER_ID` through a manager). Tools: list accounts, GAQL search,
+resource metadata, create assets, upload videos, labels. It **cannot** attach assets to ads or change campaigns,
+ad groups, budgets or bids: use `cpm googleads app-ad` for that. Writes go propose (validate_only) then commit.
+
 ## Traps
+
+- **App campaign ad "can't be paused or removed".** One ad per ad group; change its creative in place with `app-ad set` (AdService, `update_mask app_ad.*`), or pause the ad group.
+- **Image disapproved for text.** Images that show "Download" or "Install" are disapproved; keep overlays under 20% of the image and no blank border. The App Store badge and QR codes belong in video end cards, not image assets.
 
 - **Account suspended for "Circumventing systems: cloaking" on a site that serves the same page to everyone.** A direct app download link (an `.apk`, or any install path that bypasses the store) next to the store badge on the landing page reads to the policy review as evading app-store policy. Remove every such link before appealing, and say so in the appeal. One appeal at a time: a second within about a week can be marked unfounded. Advertiser verification and "confirm your affiliation" tasks can block the appeal; finish them first. No API campaign work while suspended.
 - **"Download" conversion counting every screen visit.** A GA4 event built on `screen_view` / screen class fires each time the screen opens. Installs come from the Ads **app download** conversion (store-measured, no SDK) or `first_open`, once per device.

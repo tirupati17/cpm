@@ -10,7 +10,7 @@ from cpmkit import creds, google
 # One place for the API version. Google releases a new one every few months and
 # sunsets each about a year later; a 404 on every call usually means this is too old.
 # GOOGLE_ADS_API_VERSION overrides it without editing code.
-API_VERSION = 'v22'
+API_VERSION = 'v26'
 HOST = 'https://googleads.googleapis.com'
 SCOPE = 'https://www.googleapis.com/auth/adwords'
 
@@ -37,7 +37,9 @@ def parser(description):
 
 class Client:
     def __init__(self, customer=None, token=None):
-        self.developer_token = creds.get('GOOGLE_ADS_DEVELOPER_TOKEN')
+        # Google retired developer tokens on 9 Sep 2026: API access now follows the
+        # Google Cloud project that owns the OAuth client. Sent only when still set.
+        self.developer_token = os.environ.get('GOOGLE_ADS_DEVELOPER_TOKEN') or creds.load().get('GOOGLE_ADS_DEVELOPER_TOKEN', '')
         self.customer = clean_id(customer or creds.get('GOOGLE_ADS_CUSTOMER_ID'))
         login = creds.get('GOOGLE_ADS_LOGIN_CUSTOMER_ID', required=False)
         self.login = clean_id(login, 'login customer id') if login else ''
@@ -52,7 +54,7 @@ class Client:
         return self._token
 
     def headers(self):
-        head = {'developer-token': self.developer_token}
+        head = {'developer-token': self.developer_token} if self.developer_token else {}
         if self.login:
             head['login-customer-id'] = self.login
         return head
@@ -87,6 +89,9 @@ def explain(err):
     if 'DEVELOPER_TOKEN_NOT_APPROVED' in text or 'only approved for use with test accounts' in text:
         hints.append('The developer token is at Test access: it only works on test accounts. '
                      'Apply for Basic access in the manager account API Center.')
+    if 'CLOUD_PROJECT_NOT_APPROVED' in text:
+        hints.append('The Google Cloud project that owns the OAuth client has Test access only. '
+                     'Apply for Explorer or Basic access for that project (Google Ads API Center).')
     if 'USER_PERMISSION_DENIED' in text or 'login-customer-id' in text:
         hints.append('Going through a manager account? Set GOOGLE_ADS_LOGIN_CUSTOMER_ID to its id.')
     if 'CUSTOMER_NOT_ENABLED' in text:

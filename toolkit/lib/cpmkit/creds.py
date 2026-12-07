@@ -95,8 +95,10 @@ SERVICES = {
              help='IAM > Service accounts > Keys > Add key > JSON. Give it only the roles the task needs.'),
     ],
     'googleads': [
-        Need('GOOGLE_ADS_DEVELOPER_TOKEN', 'Google Ads API developer token',
-             help='Google Ads (manager account) > Tools > API Center. Basic access is enough for your own accounts.'),
+        Need('GOOGLE_ADS_DEVELOPER_TOKEN', 'Google Ads API developer token (retired 9 Sep 2026; leave empty)',
+             optional=True,
+             help='No longer needed: API access follows the Google Cloud project of the OAuth client. '
+                  'Only for setups that still have one.'),
         Need('GOOGLE_ADS_CUSTOMER_ID', 'Google Ads customer ID (digits, no dashes)', secret=False),
         Need('GOOGLE_ADS_LOGIN_CUSTOMER_ID', 'Manager (MCC) customer ID, if you go through one',
              secret=False, optional=True),
