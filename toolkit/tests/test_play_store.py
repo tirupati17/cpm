@@ -52,6 +52,15 @@ class ListingTests(unittest.TestCase):
         self.assertEqual(changes(GOOD, dict(GOOD)), [])
         self.assertEqual(changes(GOOD, {**GOOD, 'title': 'Other'}), ['title'])
 
+    def test_video_only_when_named(self):
+        url = 'https://www.youtube.com/watch?v=abcDEF12345'
+        self.assertEqual(changes({**GOOD, 'video': url}, GOOD), [])
+        self.assertEqual(changes(GOOD, {**GOOD, 'video': url}), ['video'])
+        self.assertEqual(changes({**GOOD, 'video': url}, {**GOOD, 'video': url}), [])
+        self.assertEqual(problems({**GOOD, 'video': url}), [])
+        self.assertEqual(problems({**GOOD, 'video': 'https://youtu.be/abcDEF12345'}), [])
+        self.assertTrue(any('video' in p for p in problems({**GOOD, 'video': 'https://vimeo.com/1'})))
+
 
 class ImageTests(unittest.TestCase):
     def setUp(self):

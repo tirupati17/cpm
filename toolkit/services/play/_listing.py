@@ -27,6 +27,8 @@ def problems(copy, forbid_dashes=False):
             found.append(f'{field} is {len(value)} characters, limit {limit}')
         if forbid_dashes and any(d in value for d in DASHES):
             found.append(f'{field} has an em/en dash')
+    if 'video' in copy and copy['video'] and not VIDEO.match(copy['video']):
+        found.append(f'video is not a YouTube watch URL: {copy["video"]!r}')
     title = copy.get('title', '')
     if BANNED_IN_TITLE.search(title):
         found.append(f'title has a ranking/price word: {BANNED_IN_TITLE.search(title).group(0)!r}')
@@ -37,6 +39,14 @@ def problems(copy, forbid_dashes=False):
     return found
 
 
+# Optional: the promo video, a YouTube URL. Only compared and sent when the copy names it.
+VIDEO = re.compile(r'^https://(www\.)?(youtube\.com/watch\?v=|youtu\.be/)[\w-]{11}$')
+
+
+def fields(copy):
+    return [*LIMITS, *(['video'] if 'video' in copy else [])]
+
+
 def changes(current, copy):
     """The listing fields that differ from what Play has now."""
-    return [f for f in LIMITS if (current or {}).get(f, '').strip() != copy.get(f, '').strip()]
+    return [f for f in fields(copy) if (current or {}).get(f, '').strip() != copy.get(f, '').strip()]

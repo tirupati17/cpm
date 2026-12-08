@@ -4,7 +4,8 @@
 The copy lives in <repo>/store-listing/<play-language>.json, one file per
 listing, reviewed like code:
 
-    {"title": "...", "shortDescription": "...", "fullDescription": "..."}
+    {"title": "...", "shortDescription": "...", "fullDescription": "...",
+     "video": "https://www.youtube.com/watch?v=..."}     (video optional: the promo video)
 
 This command checks it against Play's limits and metadata policy, shows what
 would change against the live listing, and publishes.
@@ -24,7 +25,7 @@ import json
 from pathlib import Path
 
 import _play
-from _listing import LIMITS, changes, problems
+from _listing import changes, fields, problems
 from _release import repo_root
 
 
@@ -69,9 +70,11 @@ def main():
                 print(f'    title: {current.get("title")!r} -> {copy["title"]!r}')
             if current is not None and 'shortDescription' in changed:
                 print(f'    short: {current.get("shortDescription")!r}\n        -> {copy["shortDescription"]!r}')
+            if current is not None and 'video' in changed:
+                print(f'    video: {current.get("video") or "(none)"} -> {copy["video"] or "(none)"}')
             if changed or current is None:
                 edits.listings().update(packageName=PACKAGE, editId=edit, language=lang, body={
-                    'language': lang, **{f: copy[f] for f in LIMITS}}).execute()
+                    'language': lang, **{f: copy[f] for f in fields(copy)}}).execute()
         edits.validate(packageName=PACKAGE, editId=edit).execute()
         print('validated by Play')
         if not args.commit:
