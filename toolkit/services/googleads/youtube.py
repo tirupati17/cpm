@@ -21,10 +21,12 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 import _ads
 from cpmkit import creds, google
+from cpmkit.http import ssl_context
 
 API = 'https://www.googleapis.com/youtube/v3'
 
@@ -74,7 +76,7 @@ def upload(tok, path, title, description, privacy):
         headers={'Authorization': f'Bearer {tok}', 'Content-Type': 'application/json; charset=UTF-8',
                  'X-Upload-Content-Type': 'video/mp4', 'X-Upload-Content-Length': str(size)})
     try:
-        with urllib.request.urlopen(start, timeout=60) as r:
+        with urllib.request.urlopen(start, timeout=60, context=ssl_context()) as r:
             session = r.headers['Location']
     except urllib.error.HTTPError as err:
         raise SystemExit(f'YouTube refused the upload: {err.code} {err.read().decode(errors="replace")[:400]}') from None
@@ -82,7 +84,7 @@ def upload(tok, path, title, description, privacy):
         put = urllib.request.Request(session, data=f.read(), method='PUT',
                                      headers={'Authorization': f'Bearer {tok}', 'Content-Type': 'video/mp4'})
     try:
-        with urllib.request.urlopen(put, timeout=600) as r:
+        with urllib.request.urlopen(put, timeout=600, context=ssl_context()) as r:
             return json.loads(r.read())['id']
     except urllib.error.HTTPError as err:
         raise SystemExit(f'Upload failed: {err.code} {err.read().decode(errors="replace")[:400]}') from None
