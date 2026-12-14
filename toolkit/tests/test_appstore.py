@@ -50,6 +50,9 @@ class FakeASC:
         return self.versions
 
     def get(self, path):
+        if path.startswith('/v1/reviewSubmissions/s1/items'):
+            # The submission holds the version being replaced (see cancel_review).
+            return {'data': [{'relationships': {'appStoreVersion': {'data': {'id': self.versions[0]['id']}}}}]}
         if path.startswith('/v1/reviewSubmissions'):
             return {'data': [{'id': 's1', 'attributes': {'state': 'WAITING_FOR_REVIEW'}}]}
         return {'data': {'attributes': {'appStoreState': self.states.pop(0)}}}
