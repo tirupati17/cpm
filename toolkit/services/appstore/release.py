@@ -167,15 +167,31 @@ def wait_for_build(asc, app_id, version, build, minutes=45, platform='IOS'):
     die(f'build {build} still not processed after {minutes} minutes; re-run with --archive to continue')
 
 
-def cancel_review(asc, app_id, platform='IOS'):
+def cancel_review(asc, app_id, version_id, platform='IOS'):
+    """Cancel only the review submission that holds `version_id`.
+
+    A submission can also hold other items (in-app events, custom product pages)
+    that are in review on their own; cancelling every open submission sent those
+    back to draft too. Submissions without this version are left alone.
+    """
     import _asc
     submissions = asc.get(f'/v1/reviewSubmissions?filter[app]={app_id}&filter[platform]={platform}&limit=10'
                           '&fields[reviewSubmissions]=state')['data']
     for submission in submissions:
-        if submission['attributes']['state'] in _asc.CANCELLABLE_SUBMISSION:
-            print(f"cancelling review submission {submission['id']} ({submission['attributes']['state']})")
-            asc.call('PATCH', f"/v1/reviewSubmissions/{submission['id']}",
-                     {'data': {'type': 'reviewSubmissions', 'id': submission['id'], 'attributes': {'canceled': True}}})
+        if submission['attributes']['state'] not in _asc.CANCELLABLE_SUBMISSION:
+            continue
+        items = asc.get(f"/v1/reviewSubmissions/{submission['id']}/items?include=appStoreVersion&limit=50")['data']
+        versions = set()
+        for item in items:
+            data = ((item.get('relationships') or {}).get('appStoreVersion') or {}).get('data')
+            if data:
+                versions.add(data['id'])
+        if version_id not in versions:
+            print(f"  leaving review submission {submission['id']} alone (it does not hold this version)")
+            continue
+        print(f"cancelling review submission {submission['id']} ({submission['attributes']['state']})")
+        asc.call('PATCH', f"/v1/reviewSubmissions/{submission['id']}",
+                 {'data': {'type': 'reviewSubmissions', 'id': submission['id'], 'attributes': {'canceled': True}}})
 
 
 def version_to_ship(asc, app_id, version, replace, commit, settle_wait=15, platform='IOS'):
@@ -192,7 +208,7 @@ def version_to_ship(asc, app_id, version, replace, commit, settle_wait=15, platf
         if not commit:
             print(f"  would cancel review of {reviewing['attributes']['versionString']} and reuse that version")
             return reviewing
-        cancel_review(asc, app_id, platform)
+        cancel_review(asc, app_id, reviewing['id'], platform)
         for _ in range(40):  # cancellation settles asynchronously
             state = asc.get(f"/v1/appStoreVersions/{reviewing['id']}?fields[appStoreVersions]=appStoreState"
                             )['data']['attributes']['appStoreState']
